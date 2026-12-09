@@ -19,8 +19,20 @@ struct ContentView: View {
     @AppStorage("showPCs") private var showPCs = true
 
     var body: some View {
-        content
-            .frame(minWidth: 620, minHeight: 460)
+        // The Render PCs panel is a plain column, not .inspector: under this toolbar the inspector's
+        // buttons took clicks about a toolbar's height above where they were drawn.
+        HStack(spacing: 0) {
+            content.frame(maxWidth: .infinity, maxHeight: .infinity)
+            if showPCs && state.cfg.isConfigured {
+                Divider()
+                ScrollView { PCCards().padding(12) }
+                    .frame(width: 320)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
+        }
+        .animation(uiAnimation(reduceMotion), value: showPCs)
+            .frame(minWidth: 800, minHeight: 460)
             .overlay { if dropTargeted.value { DropOverlay(host: state.cfg.displayHost).transition(dropTransition) } }
             .animation(uiAnimation(reduceMotion), value: dropTargeted.value)
             .dropDestination(for: URL.self) { urls, _ in
@@ -51,10 +63,6 @@ struct ContentView: View {
                         .help(showPCs ? "Hide the render PCs" : "Show what each render PC is doing")
                         .disabled(!state.cfg.isConfigured)
                 }
-            }
-            .inspector(isPresented: Binding(get: { showPCs && state.cfg.isConfigured }, set: { showPCs = $0 })) {
-                ScrollView { PCCards().padding(12) }
-                    .inspectorColumnWidth(min: 280, ideal: 320, max: 460)
             }
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 0) {
