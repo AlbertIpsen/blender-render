@@ -30,7 +30,7 @@ struct PCCards: View {
             ForEach(state.cfg.allPCs) { pc in
                 PCCard(pc: pc, version: state.pcVersions[pc.id], live: state.pcLive[pc.id],
                        splitDone: state.splitDone(on: pc.id), speed: state.splitSpeed(on: pc.id),
-                       checking: state.checkingPCs.contains(pc.id), workerStopped: state.workerStopped.contains(pc.id)) { Task { await state.checkConnection(pc) } }
+                       checking: state.checkingPCs.contains(pc.id), lastCheck: state.lastCheck[pc.id], workerStopped: state.workerStopped.contains(pc.id)) { Task { await state.checkConnection(pc) } }
             }
             if !state.nearbyToAdd.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
@@ -55,6 +55,7 @@ struct PCCard: View {
     let speed: Double?
     /// Check connection is running for it.
     var checking = false
+    var lastCheck: AppState.CheckResult?
     /// Its worker isn't running, so nothing it's given starts (on Windows: no one is signed in).
     var workerStopped = false
     let check: () -> Void
@@ -82,6 +83,18 @@ struct PCCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5))
+    }
+
+    /// What a network error means, in words: "Host is down" says little.
+    static func plain(_ error: String, host: String) -> String {
+        let e = error.lowercased(), at = host.isEmpty ? "" : " at \(host)"
+        if e.contains("host is down") || e.contains("no route to host") || e.contains("timed out") {
+            return "No answer\(at). The computer is off, asleep or not on this network (or its address changed)."
+        }
+        if e.contains("connection refused") {
+            return "The computer\(at) answers, but BlenderRender isn't running on it. Open BlenderRender there."
+        }
+        return error
     }
 
     /// Label and value rows, so every number says what it is.
@@ -146,12 +159,18 @@ struct PCCard: View {
             if let seen = live?.seen {
                 Text("Last seen at \(seen.formatted(date: .omitted, time: .shortened))").font(.callout)
             }
-            Text(error).font(.caption).foregroundStyle(.secondary).lineLimit(3)
+            Text(Self.plain(error, host: pc.host)).font(.caption).foregroundStyle(.secondary).lineLimit(3)
                 .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
             HStack(spacing: 8) {
-                Button(action: check) { Label("Check Connection", systemImage: "arrow.clockwise") }
+                Button(action: check) { Label(checking ? "Checking…" : "Check Connection", systemImage: "arrow.clockwise") }
                     .disabled(checking)
-                if checking { ProgressView().controlSize(.small) }
+                if checking {
+                    ProgressView().controlSize(.small)
+                    Text("Trying to reach \(pc.host.isEmpty ? "it" : pc.host)…").font(.caption).foregroundStyle(.secondary)
+                } else if let c = lastCheck, !c.ok {
+                    Text("Checked at \(c.at.formatted(date: .omitted, time: .standard)): still no answer")
+                        .font(.caption).foregroundStyle(.orange)
+                }
             }
             .padding(.top, 6)
         }

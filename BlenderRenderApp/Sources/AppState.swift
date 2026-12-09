@@ -264,6 +264,10 @@ final class AppState: ObservableObject {
         }
     }
 
+    struct CheckResult { let at: Date; let ok: Bool }
+    /// The last Check Connection of each PC, so its card can say when it was checked and how it went.
+    @Published private(set) var lastCheck: [String: CheckResult] = [:]
+
     /// PCs being checked by hand (Check connection), so their card can show it.
     @Published private(set) var checkingPCs: Set<String> = []
 
@@ -272,7 +276,12 @@ final class AppState: ObservableObject {
     func checkConnection(_ pc: PCEntry) async {
         guard !checkingPCs.contains(pc.id) else { return }
         checkingPCs.insert(pc.id)
-        defer { checkingPCs.remove(pc.id) }
+        let started = Date()
+        var ok = false
+        defer {
+            lastCheck[pc.id] = CheckResult(at: Date(), ok: ok)
+            checkingPCs.remove(pc.id)
+        }
         let rpc = RenderPC(cfg: cfg.config(for: pc))
         do {
             var v = try await rpc.connect()
@@ -285,7 +294,11 @@ final class AppState: ObservableObject {
             pcVersions[pc.id] = v
             pcLive[pc.id] = PCLive(jobs: list.jobs, stats: try? await rpc.stats(), seen: Date(), off: list.off == true,
                                    paused: list.paused == true)
+            ok = true
         } catch {
+            // An unreachable PC answers in a split second: keep "Checking…" up long enough to be seen.
+            let shown = Date().timeIntervalSince(started)
+            if shown < 1.5 { try? await Task.sleep(for: .seconds(1.5 - shown)) }
             pcVersions[pc.id] = nil
             var live = PCLive(error: error.localizedDescription)
             live.seen = pcLive[pc.id]?.seen
