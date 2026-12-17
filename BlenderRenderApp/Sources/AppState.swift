@@ -799,6 +799,11 @@ final class AppState: ObservableObject {
         refreshJobs()
     }
 
+    /// Start All: Start on every job waiting for it, top to bottom, each with its own PCs.
+    func startAll() {
+        for job in waitingToStart { start(job) }
+    }
+
     /// Start: a held job goes to its PCs; one held on a PC is let go there.
     func start(_ job: PCJob) {
         if let h = heldJob(job) { return launch(h) }

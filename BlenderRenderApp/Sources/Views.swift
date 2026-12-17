@@ -354,7 +354,13 @@ struct JobList: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 if !state.waitingToStart.isEmpty {
-                    group("Waiting to Start", uploads: [], jobs: state.waitingToStart, numbered: false)
+                    group("Waiting to Start", uploads: [], jobs: state.waitingToStart, numbered: false) {
+                        if state.waitingToStart.count > 1 {
+                            Button { state.startAll() } label: { Label("Start All", systemImage: "play.fill") }
+                                .controlSize(.small)
+                                .help("Start all \(state.waitingToStart.count) waiting jobs, each on the PCs ticked for it")
+                        }
+                    }
                 }
                 if !state.uploads.isEmpty || !state.rendering.isEmpty {
                     group("Now Rendering", uploads: state.uploads, jobs: state.rendering, numbered: false)
@@ -374,8 +380,18 @@ struct JobList: View {
     /// Inset grouped container (as in System Settings): a section label over one rounded surface,
     /// rows separated by hairlines that start at the text, not the glyph.
     private func group(_ title: String, uploads: [Upload], jobs: [PCJob], numbered: Bool) -> some View {
+        group(title, uploads: uploads, jobs: jobs, numbered: numbered) { EmptyView() }
+    }
+
+    /// `accessory`: a button at the right of the section label (Start All).
+    private func group<Accessory: View>(_ title: String, uploads: [Upload], jobs: [PCJob], numbered: Bool,
+                                        @ViewBuilder accessory: () -> Accessory) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary).padding(.leading, 4)
+            HStack(alignment: .firstTextBaseline) {
+                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary).padding(.leading, 4)
+                Spacer()
+                accessory()
+            }
             VStack(spacing: 0) {
                 ForEach(Array(uploads.enumerated()), id: \.element.id) { i, up in
                     if i > 0 { Divider().padding(.leading, 50) }
